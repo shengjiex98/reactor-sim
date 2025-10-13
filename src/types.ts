@@ -6,6 +6,7 @@ export interface Vector2D {
 }
 
 export type ParticleType = 'uranium' | 'xenon' | 'thermal-neutron' | 'fast-neutron';
+export type NucleusType = 'uranium-235' | 'non-uranium';
 
 export interface Particle {
   id: number;
@@ -13,21 +14,37 @@ export interface Particle {
   position: Vector2D;
   velocity: Vector2D;
   radius: number;
+  timeToLive?: number; // For neutrons (seconds before decay)
 }
 
-export type CellType = 'fuel' | 'control-rod' | 'water' | 'moderator';
+export interface Nucleus {
+  id: number;
+  type: NucleusType;
+  position: Vector2D;
+  radius: number;
+}
+
+export type CellType = 'water';
+export type RodType = 'control-rod' | 'moderator';
 
 export interface GridCell {
   type: CellType;
   position: Vector2D;
   size: number;
-  // Control rod specific
-  height?: number; // 0 = fully down, 1 = fully up
+  nuclei?: Nucleus[]; // All cells have nuclei
+}
+
+export interface Rod {
+  type: RodType;
+  position: Vector2D;
+  width: number;
+  height?: number; // For control rods: 0 = fully down, 1 = fully up
 }
 
 export interface SimulationState {
   particles: Particle[];
   grid: GridCell[];
+  rods: Rod[];
   time: number;
   neutronCount: number;
   temperature: number;
