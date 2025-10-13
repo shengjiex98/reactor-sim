@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nuclear Reactor Simulation</title>
+  </head>
+  <body>
+    <div id="app">
+      <h1>Nuclear Fission Reactor</h1>
+
+      <canvas id="canvas"></canvas>
+
+      <div class="controls">
+        <button id="pause-btn">Pause</button>
+        <button id="reset-btn">Reset</button>
+
+        <div class="control-group">
+          <label for="rod-slider">Control Rod Height:</label>
+          <input type="range" id="rod-slider" min="0" max="1" step="0.1" value="0.5">
+        </div>
+      </div>
+
+      <div class="logic-editors">
+        <div class="editor-section">
+          <h3>Control Rod Logic</h3>
+          <textarea id="rod-logic" placeholder="e.g., up if neutrons < 40"></textarea>
+        </div>
+
+        <div class="editor-section">
+          <h3>Water Pump Logic</h3>
+          <textarea id="pump-logic" placeholder="e.g., on if temperature > 500"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
