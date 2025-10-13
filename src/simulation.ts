@@ -12,15 +12,15 @@ export class Simulation {
   private state: SimulationState;
   private nextParticleId = 0;
   private nextNucleusId = 0;
-  private readonly gridCols = 8;
-  private readonly gridRows = 4;
-  private readonly cellSize = 60;
+  private readonly gridCols = 20;
+  private readonly gridRows = 12;
+  private readonly cellSize = 30;
   private readonly rodWidth = 8; // Width of control rods and moderators
   private readonly speedFactor = 2 / 60; // 2 grids per second at 60fps
   // Fuel replenishment: probability per second that non-uranium converts to uranium
-  private readonly fuelReplenishmentRate = 0.02; // 1% chance per second
+  private readonly fuelReplenishmentRate = 0.02;
   // Decay: probability per second that non-uranium emits a neutron
-  private readonly decayRate = 0.02; // 1% chance per second
+  private readonly decayRate = 0.01;
 
   constructor() {
     this.state = {
@@ -63,7 +63,6 @@ export class Simulation {
   private initializeRods(): Rod[] {
     const rods: Rod[] = [];
     const padding = 50;
-    const gridHeight = this.gridRows * this.cellSize;
 
     // Place rods on grid lines (every other column boundary)
     // Pattern: control-rod, moderator, control-rod, moderator, ...
@@ -236,23 +235,12 @@ export class Simulation {
           particle.position.y <= padding + gridHeight
         ) {
           if (rod.type === "moderator") {
-            // Moderator reflects neutrons
-            // Reflect horizontal velocity (bounce off the rod)
-            particle.velocity.x = -particle.velocity.x;
-
-            // Convert fast neutrons to thermal
+            // Convert fast neutrons to thermal and reflect horizontally
             if (particle.type === "fast-neutron") {
               particle.type = "thermal-neutron";
               // Slow down the neutron
-              particle.velocity.x *= 0.5;
+              particle.velocity.x *= -0.5;
               particle.velocity.y *= 0.5;
-            }
-
-            // Move particle out of the rod to prevent getting stuck
-            if (particle.velocity.x > 0) {
-              particle.position.x = rod.position.x + rod.width + 1;
-            } else {
-              particle.position.x = rod.position.x - 1;
             }
             break;
           } else if (rod.type === "control-rod") {

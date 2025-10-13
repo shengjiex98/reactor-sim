@@ -191,7 +191,7 @@ export class Renderer {
     let currentX = 20;
     const itemSpacing = 15; // Space between end of one item and start of next
 
-    legendItems.forEach((item, index) => {
+    legendItems.forEach((item) => {
       const iconX = currentX;
       const iconY = legendY;
       const labelX = iconX + iconSize + iconLabelGap;
