@@ -64,8 +64,24 @@ export class Renderer {
 
   private drawGrid(grid: GridCell[]): void {
     for (const cell of grid) {
-      // All cells are water
-      this.ctx.fillStyle = '#e8f4ff';
+      // Color based on temperature and water state
+      if (!cell.hasWater) {
+        // Void (evaporated) - white
+        this.ctx.fillStyle = '#ffffff';
+      } else {
+        // Interpolate color based on temperature
+        // 20°C = light blue, 100°C = light red
+        const temp = Math.max(20, Math.min(100, cell.temperature));
+        const t = (temp - 20) / 80; // Normalize to 0-1
+
+        // Interpolate from light blue to light red
+        const r = Math.round(232 + (255 - 232) * t);
+        const g = Math.round(244 - (244 - 100) * t);
+        const b = Math.round(255 - (255 - 100) * t);
+
+        this.ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      }
+
       this.ctx.fillRect(cell.position.x, cell.position.y, cell.size, cell.size);
 
       // Draw border
@@ -96,9 +112,17 @@ export class Renderer {
           insertedHeight
         );
       } else if (rod.type === 'moderator') {
-        // Draw moderator (full height)
-        this.ctx.fillStyle = '#888';
+        // Draw moderator (full height) - white fill with black outline
+        this.ctx.fillStyle = '#ffffff';
         this.ctx.fillRect(
+          rod.position.x,
+          rod.position.y,
+          rod.width,
+          gridHeight
+        );
+        this.ctx.strokeStyle = '#000000';
+        this.ctx.lineWidth = 2;
+        this.ctx.strokeRect(
           rod.position.x,
           rod.position.y,
           rod.width,
@@ -122,6 +146,8 @@ export class Renderer {
       // Color based on nucleus type
       if (nucleus.type === 'uranium-235') {
         this.ctx.fillStyle = '#4da6ff'; // Blue
+      } else if (nucleus.type === 'xenon-135') {
+        this.ctx.fillStyle = '#000000'; // Black
       } else {
         this.ctx.fillStyle = '#cccccc'; // Light gray
       }
@@ -153,8 +179,8 @@ export class Renderer {
         break;
       case 'fast-neutron':
         this.ctx.fillStyle = '#fff'; // White
-        this.ctx.strokeStyle = '#666';
-        this.ctx.lineWidth = 1;
+        this.ctx.strokeStyle = '#000';
+        this.ctx.lineWidth = 1.5;
         this.ctx.stroke();
         break;
     }
@@ -179,9 +205,10 @@ export class Renderer {
 
     const legendItems = [
       { label: 'Control Rod', color: '#333', shape: 'rect-vertical', width: 6, height: 16 },
-      { label: 'Moderator', color: '#888', shape: 'rect-vertical', width: 6, height: 16 },
+      { label: 'Moderator', color: '#ffffff', shape: 'rect-vertical-outline', width: 6, height: 16 },
       { label: 'Water', color: '#e8f4ff', shape: 'rect', size: 16 },
       { label: 'Uranium', color: '#4da6ff', shape: 'circle', size: 6 },
+      { label: 'Xenon', color: '#000000', shape: 'circle', size: 6 },
       { label: 'Non-Uranium', color: '#cccccc', shape: 'circle', size: 6 },
       { label: 'Thermal neutron', color: '#666', shape: 'circle', size: 4 },
       { label: 'Fast neutron', color: '#fff', shape: 'circle-outline', size: 4 },
@@ -210,6 +237,16 @@ export class Renderer {
         const width = item.width || 6;
         const height = item.height || 16;
         this.ctx.fillRect(iconX + (iconSize - width) / 2, iconY, width, height);
+      } else if (item.shape === 'rect-vertical-outline') {
+        // Draw vertical narrow rectangle with outline (for moderator)
+        this.ctx.fillStyle = item.color;
+        const width = item.width || 6;
+        const height = item.height || 16;
+        const x = iconX + (iconSize - width) / 2;
+        this.ctx.fillRect(x, iconY, width, height);
+        this.ctx.strokeStyle = '#000';
+        this.ctx.lineWidth = 1.5;
+        this.ctx.strokeRect(x, iconY, width, height);
       } else if (item.shape === 'circle') {
         // Draw filled circle
         this.ctx.fillStyle = item.color;

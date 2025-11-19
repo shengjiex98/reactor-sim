@@ -21,6 +21,14 @@ export class Simulation {
   private readonly fuelReplenishmentRate = 0.02;
   // Decay: probability per second that non-uranium emits a neutron
   private readonly decayRate = 0.01;
+  // Xenon: probability per second that non-uranium decays to xenon
+  private readonly xenonDecayRate = 0.005;
+  // Water physics
+  private readonly neutronHeatingRate = 5.0; // Temperature increase per neutron per second
+  private readonly waterCoolingRate = 1.0; // Temperature decrease per second when pump is on
+  private readonly ambientCoolingRate = 0.2; // Passive cooling rate
+  private readonly evaporationTemp = 110; // Temperature at which water evaporates
+  private readonly waterAbsorptionProb = 0.05; // 1% chance per second for neutron absorption
 
   constructor() {
     this.state = {
@@ -30,6 +38,7 @@ export class Simulation {
       time: 0,
       neutronCount: 0,
       temperature: 0,
+      waterPumpActive: true, // Water pump starts on
     };
 
     // No initial neutrons - only from radioactive decay and fission
@@ -49,6 +58,8 @@ export class Simulation {
             y: padding + row * this.cellSize,
           },
           size: this.cellSize,
+          temperature: 20, // Start at room temperature
+          hasWater: true, // All cells start with water
         };
 
         // All cells have nuclei
@@ -92,9 +103,9 @@ export class Simulation {
     const x = cell.position.x + cell.size / 2;
     const y = cell.position.y + cell.size / 2;
 
-    // 70% uranium-235, 30% non-uranium
+    // 20% uranium-235, 80% non-uranium
     const type: NucleusType =
-      Math.random() < 0.7 ? "uranium-235" : "non-uranium";
+      Math.random() < 0.2 ? "uranium-235" : "non-uranium";
 
     nuclei.push({
       id: this.nextNucleusId++,
@@ -112,9 +123,6 @@ export class Simulation {
     velocity: Vector2D
   ): void {
     const radius = type === "uranium" ? 8 : type === "xenon" ? 6 : 4;
-    // Neutrons have a time to live (10 seconds)
-    const timeToLive =
-      type === "thermal-neutron" || type === "fast-neutron" ? 10 : undefined;
 
     this.state.particles.push({
       id: this.nextParticleId++,
@@ -122,7 +130,6 @@ export class Simulation {
       position: { ...position },
       velocity: { ...velocity },
       radius,
-      timeToLive,
     });
   }
 
@@ -138,7 +145,7 @@ export class Simulation {
   public update(dt: number): void {
     this.state.time += dt;
 
-    // Update particle positions and time-to-live
+    // Update particle positions
     for (let i = this.state.particles.length - 1; i >= 0; i--) {
       const particle = this.state.particles[i];
 
@@ -159,15 +166,6 @@ export class Simulation {
         this.state.particles.splice(i, 1);
         continue;
       }
-
-      // Update time-to-live for neutrons
-      if (particle.timeToLive !== undefined) {
-        particle.timeToLive -= dt;
-        if (particle.timeToLive <= 0) {
-          // Remove decayed neutron
-          this.state.particles.splice(i, 1);
-        }
-      }
     }
 
     // Collision detection and fission reactions
@@ -179,10 +177,83 @@ export class Simulation {
     // Fuel replenishment (non-uranium can convert back to uranium)
     this.replenishFuel(dt);
 
+    // Water heating and cooling
+    this.updateWaterTemperature(dt);
+
     // Update neutron count
     this.state.neutronCount = this.state.particles.filter(
       (p) => p.type === "thermal-neutron" || p.type === "fast-neutron"
     ).length;
+  }
+
+  private updateWaterTemperature(dt: number): void {
+    const absorptionProb = 1 - Math.exp(-this.waterAbsorptionProb * dt);
+    const particlesToRemove: number[] = [];
+    const padding = 50;
+
+    // Count neutrons per cell (indexed by grid position)
+    const neutronCounts = new Map<number, number>();
+
+    // Iterate over particles once and calculate which cell each belongs to
+    for (const particle of this.state.particles) {
+      const isNeutron = particle.type === 'thermal-neutron' || particle.type === 'fast-neutron';
+      if (!isNeutron) continue;
+
+      // Calculate cell indices
+      const col = Math.floor((particle.position.x - padding) / this.cellSize);
+      const row = Math.floor((particle.position.y - padding) / this.cellSize);
+
+      // Check if particle is within grid bounds
+      if (col >= 0 && col < this.gridCols && row >= 0 && row < this.gridRows) {
+        const cellIndex = row * this.gridCols + col;
+        const cell = this.state.grid[cellIndex];
+
+        if (cell && cell.hasWater) {
+          // Increment neutron count for this cell
+          neutronCounts.set(cellIndex, (neutronCounts.get(cellIndex) || 0) + 1);
+
+          // Water can absorb neutrons
+          if (Math.random() < absorptionProb) {
+            particlesToRemove.push(particle.id);
+          }
+        }
+      }
+    }
+
+    // Heat water based on neutron counts
+    for (const cell of this.state.grid) {
+      if (!cell.hasWater) continue;
+
+      const cellIndex = this.state.grid.indexOf(cell);
+      const neutronsInCell = neutronCounts.get(cellIndex) || 0;
+
+      // Heat up based on neutron count
+      cell.temperature += neutronsInCell * this.neutronHeatingRate * dt;
+
+      // Cooling
+      if (this.state.waterPumpActive) {
+        cell.temperature -= this.waterCoolingRate * dt;
+      } else {
+        cell.temperature -= this.ambientCoolingRate * dt;
+      }
+
+      // Clamp minimum temperature
+      cell.temperature = Math.max(20, cell.temperature);
+
+      // Evaporation
+      if (cell.temperature >= this.evaporationTemp) {
+        cell.hasWater = false;
+        cell.temperature = this.evaporationTemp;
+      }
+
+      // Refill water if pump is on and temperature is low
+      if (this.state.waterPumpActive && cell.temperature < 50 && !cell.hasWater) {
+        cell.hasWater = true;
+      }
+    }
+
+    // Remove absorbed neutrons
+    this.state.particles = this.state.particles.filter(p => !particlesToRemove.includes(p.id));
   }
 
   private replenishFuel(dt: number): void {
@@ -190,6 +261,7 @@ export class Simulation {
     const conversionProbability =
       1 - Math.exp(-this.fuelReplenishmentRate * dt);
     const decayProbability = 1 - Math.exp(-this.decayRate * dt);
+    const xenonDecayProbability = 1 - Math.exp(-this.xenonDecayRate * dt);
 
     for (const cell of this.state.grid) {
       if (!cell.nuclei) continue;
@@ -204,6 +276,11 @@ export class Simulation {
               { ...nucleus.position },
               this.getRandomVelocity()
             );
+          }
+
+          // Check if this nucleus decays to xenon
+          if (Math.random() < xenonDecayProbability) {
+            nucleus.type = "xenon-135";
           }
 
           // Check if this nucleus converts back to uranium (refueling)
@@ -272,7 +349,7 @@ export class Simulation {
       velocity: Vector2D;
     }[] = [];
     const particlesToRemove: number[] = [];
-    const nucleiToConvert: { cell: GridCell; nucleusId: number }[] = [];
+    const nucleiToConvert: { cell: GridCell; nucleusId: number; newType: NucleusType }[] = [];
 
     // Check neutron-nucleus collisions
     for (const particle of this.state.particles) {
@@ -291,26 +368,31 @@ export class Simulation {
         ) {
           // Check collision with nuclei
           for (const nucleus of cell.nuclei) {
-            if (nucleus.type !== "uranium-235") continue;
-
             const dx = particle.position.x - nucleus.position.x;
             const dy = particle.position.y - nucleus.position.y;
             const distance = Math.sqrt(dx * dx + dy * dy);
 
             if (distance < particle.radius + nucleus.radius) {
-              // Fission! Convert nucleus to non-uranium and spawn 3 fast neutrons
-              nucleiToConvert.push({ cell, nucleusId: nucleus.id });
-              particlesToRemove.push(particle.id);
+              if (nucleus.type === "uranium-235") {
+                // Fission! Convert nucleus to non-uranium and spawn 3 fast neutrons
+                nucleiToConvert.push({ cell, nucleusId: nucleus.id, newType: "non-uranium" });
+                particlesToRemove.push(particle.id);
 
-              // Spawn 3 fast neutrons in random directions
-              for (let i = 0; i < 3; i++) {
-                particlesToAdd.push({
-                  type: "fast-neutron",
-                  position: { ...nucleus.position },
-                  velocity: this.getRandomVelocity(),
-                });
+                // Spawn 3 fast neutrons in random directions
+                for (let i = 0; i < 3; i++) {
+                  particlesToAdd.push({
+                    type: "fast-neutron",
+                    position: { ...nucleus.position },
+                    velocity: this.getRandomVelocity(),
+                  });
+                }
+                break;
+              } else if (nucleus.type === "xenon-135") {
+                // Xenon absorbs thermal neutron and converts back to non-uranium
+                nucleiToConvert.push({ cell, nucleusId: nucleus.id, newType: "non-uranium" });
+                particlesToRemove.push(particle.id);
+                break;
               }
-              break;
             }
           }
         }
@@ -318,11 +400,11 @@ export class Simulation {
     }
 
     // Apply changes
-    for (const { cell, nucleusId } of nucleiToConvert) {
+    for (const { cell, nucleusId, newType } of nucleiToConvert) {
       if (cell.nuclei) {
         const nucleus = cell.nuclei.find((n) => n.id === nucleusId);
         if (nucleus) {
-          nucleus.type = "non-uranium";
+          nucleus.type = newType;
         }
       }
     }
@@ -346,5 +428,13 @@ export class Simulation {
         rod.height = Math.max(0, Math.min(1, height));
       }
     }
+  }
+
+  public toggleWaterPump(): void {
+    this.state.waterPumpActive = !this.state.waterPumpActive;
+  }
+
+  public setWaterPump(active: boolean): void {
+    this.state.waterPumpActive = active;
   }
 }

@@ -6,7 +6,7 @@ export interface Vector2D {
 }
 
 export type ParticleType = 'uranium' | 'xenon' | 'thermal-neutron' | 'fast-neutron';
-export type NucleusType = 'uranium-235' | 'non-uranium';
+export type NucleusType = 'uranium-235' | 'non-uranium' | 'xenon-135';
 
 export interface Particle {
   id: number;
@@ -14,7 +14,6 @@ export interface Particle {
   position: Vector2D;
   velocity: Vector2D;
   radius: number;
-  timeToLive?: number; // For neutrons (seconds before decay)
 }
 
 export interface Nucleus {
@@ -32,6 +31,8 @@ export interface GridCell {
   position: Vector2D;
   size: number;
   nuclei?: Nucleus[]; // All cells have nuclei
+  temperature: number; // Temperature of the water (0 = cold, 100 = boiling, >100 = evaporated)
+  hasWater: boolean; // False when evaporated
 }
 
 export interface Rod {
@@ -48,4 +49,5 @@ export interface SimulationState {
   time: number;
   neutronCount: number;
   temperature: number;
+  waterPumpActive: boolean;
 }
